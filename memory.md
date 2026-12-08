@@ -39,3 +39,4 @@
   desde Mis Apps (`DB.canjearSSO`). Repo y dirección antigua (GitHub Pages) siguen activos hasta que Diego apruebe el repo privado.
   **Falta (Diego):** abrir la app nueva, iniciar sesión, reinstalarla y volver a activar los recordatorios (la suscripción
   push queda atada a la dirección donde se activó).
+- **2026-12-08:** las filas `origen = 'wearable'` de `salud_mediciones` ya existen (Worker `mi-salud-fitbit` de Mi Salud: pasos, sueño y FC en reposo de la Fitbit Air, cada 3 h). Esta app las lee igual que las manuales y nunca las edita.
