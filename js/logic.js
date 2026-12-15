@@ -628,6 +628,18 @@ const Logic = (() => {
     if (!m || +m[1] < 1990) return null;
     return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
   }
+  // Zona de las fotos: tren superior o pierna (columna progress_photos.zona; NULL = foto antigua sin clasificar)
+  const PHOTO_ZONES = [['superior','Tren superior'],['pierna','Pierna']];
+  // Zona que se entrenó ese día según las series efectivas: ≥ 60 % de pierna → 'pierna', ≤ 40 % → 'superior'.
+  // Core no cuenta. Sin series o un día de cuerpo completo parejo → null (lo elige el usuario).
+  function dayZone(sets, exercises, fecha) {
+    let pierna = 0, sup = 0;
+    sets.forEach(s => { if (s.fecha !== fecha || s.set_type === 'calentamiento') return;
+      const g = groupOf(s.ejercicio, exercises);
+      if (g === 'piernas') pierna++; else if (['pecho','espalda','hombro','brazos'].includes(g)) sup++; });
+    const t = pierna + sup;
+    return !t ? null : pierna / t >= 0.6 ? 'pierna' : pierna / t <= 0.4 ? 'superior' : null;
+  }
   // items: [{ ts }] con la hora de captura en ms. Ordena por hora y, dentro de cada día, sugiere
   // frente → lado → espalda (el orden habitual al sacarlas). Devuelve [{ i, fecha, pose }], i = índice original.
   function classifyPhotos(items) {
@@ -648,6 +660,6 @@ const Logic = (() => {
            saludValue, saludLatest, nextHealthEvent, mergeWeights, mergeMeasures,
            sessionsList, MUSCLES, groupOf, muscleWeek, plates, warmups, weightTrendSeries,
            habitStreak, readiness, goalCurrentValue, goalProgress,
-           maxHR, hrZones, zoneOf, buildAchievements, PHOTO_POSES, exifDate, classifyPhotos };
+           maxHR, hrZones, zoneOf, buildAchievements, PHOTO_POSES, PHOTO_ZONES, exifDate, classifyPhotos, dayZone };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

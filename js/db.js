@@ -264,7 +264,9 @@ const DB = (() => {
       return file;
     }
   }
-  async function uploadPhoto(file, pose, fecha) {
+  // Si la columna zona aún no existe (migración fase 5 sin aplicar), guarda sin ella en vez de fallar.
+  const sinZona = e => e && /zona/.test(e.message || '') && /column|schema cache/i.test(e.message || '');
+  async function uploadPhoto(file, pose, fecha, zona = null) {
     const foto = await comprimirFoto(file);
     const ext = foto === file
       ? ((file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg')
@@ -272,7 +274,14 @@ const DB = (() => {
     const path = `${uid()}/${fecha}_${pose}_${Date.now()}.${ext}`;
     const up = await sb.storage.from(BUCKET).upload(path, foto, { upsert:false, contentType:foto.type || 'image/jpeg' });
     if (up.error) throw up.error;
-    const { error } = await sb.from('progress_photos').insert({ user_id:uid(), fecha, pose, path });
+    const fila = { user_id:uid(), fecha, pose, path, ...(zona ? { zona } : {}) };
+    let { error } = await sb.from('progress_photos').insert(fila);
+    if (sinZona(error)) { delete fila.zona; ({ error } = await sb.from('progress_photos').insert(fila)); }
+    if (error) throw error;
+  }
+  async function updatePhoto(id, patch) {
+    const { error } = await sb.from('progress_photos').update(patch).eq('id', id).eq('user_id', uid());
+    if (sinZona(error)) throw new Error('Falta aplicar db/fase5-fotos-zona.sql en Supabase');
     if (error) throw error;
   }
   async function getPhotos() {
@@ -378,7 +387,7 @@ const DB = (() => {
     addMeasurement, getMeasurements, deleteMeasurement,
     searchFoods, searchFoodByBarcode, addFoodLog, updateFoodLog, getFoodLogs, deleteFoodLog,
     getFoods, addFood, deleteFood, getSalud, addMedicion, updateMedicion, deleteMedicion,
-    uploadPhoto, getPhotos, deletePhoto,
+    uploadPhoto, updatePhoto, getPhotos, deletePhoto,
     addSleep, getSleep, addWellness, getWellness,
     getHabits, addHabit, deleteHabit, getHabitLogs, setHabitLog,
     getInjuries, addInjury, updateInjury, deleteInjury,

@@ -287,11 +287,12 @@ const App = (() => {
     // Varias fotos: una a la vez (cada una se comprime en el teléfono); si alguna falla, las demás siguen.
     addPhotos:list => act(async()=>{ let fallas=0;
       for (const [k,p] of list.entries()) { if (list.length>1) UI.toast(`Subiendo foto ${k+1} de ${list.length}…`);
-        try { await DB.uploadPhoto(p.f,p.pose,p.fecha); } catch(e) { if (Offline.isOfflineError(e)) throw e; fallas++; console.warn('Foto no subida', e); } }
+        try { await DB.uploadPhoto(p.f,p.pose,p.fecha,p.zona); } catch(e) { if (Offline.isOfflineError(e)) throw e; fallas++; console.warn('Foto no subida', e); } }
       await reload('photos')();
       if (fallas) throw new Error(`${fallas} de ${list.length} fotos no se subieron`);
     }, null, list.length===1?'Foto guardada':`${list.length} fotos guardadas`),
     deletePhoto:(id,path) => act(()=>DB.deletePhoto(id,path), reload('photos')),
+    updatePhoto:(id,patch) => act(()=>DB.updatePhoto(id,patch), reload('photos'), 'Foto actualizada'),
     // Las horas van a Mi Salud y sin tocar lo que subió el smartband; la calidad y el ánimo quedan aquí.
     saveCheckin:({ fecha, horas, calidad, animo, estres, energia }) => act(async()=>{
       await DB.addSleep({ fecha, horas, calidad }); await DB.addWellness({ fecha, animo, estres, energia });

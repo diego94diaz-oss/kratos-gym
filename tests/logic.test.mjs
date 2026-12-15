@@ -156,3 +156,13 @@ test('pose sugerida por orden de captura dentro de cada día', () => {
   assert.deepEqual(r.map(x => [x.i, x.fecha, x.pose]), [
     [2, '2026-12-10', 'frente'], [1, '2026-12-14', 'frente'], [3, '2026-12-14', 'lado'], [0, '2026-12-14', 'espalda']]);
 });
+test('zona de la foto según lo entrenado ese día', () => {
+  const ex = [{ nombre:'Sentadilla', grupo:'piernas' }, { nombre:'Press banca', grupo:'pecho' }, { nombre:'Plancha', grupo:'core' }];
+  const s = (fecha, ejercicio, n, set_type) => Array.from({ length:n }, () => ({ fecha, ejercicio, set_type }));
+  const sets = [...s('2026-12-14','Sentadilla',8), ...s('2026-12-14','Press banca',1), ...s('2026-12-14','Plancha',5),
+    ...s('2026-12-13','Press banca',10), ...s('2026-12-13','Sentadilla',6,'calentamiento'), ...s('2026-12-12','Sentadilla',5), ...s('2026-12-12','Press banca',5)];
+  assert.equal(L.dayZone(sets, ex, '2026-12-14'), 'pierna');
+  assert.equal(L.dayZone(sets, ex, '2026-12-13'), 'superior');
+  assert.equal(L.dayZone(sets, ex, '2026-12-12'), null);
+  assert.equal(L.dayZone(sets, ex, '2026-12-11'), null);
+});

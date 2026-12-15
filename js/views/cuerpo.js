@@ -25,17 +25,39 @@
     n.querySelector('.cmp-b').style.clipPath='inset(0 0 0 50%)'; sheet('Comparar fotos',n);
   }
 
+  const ZONA_CORTA = { superior:'Superior', pierna:'Pierna' };
+  let fotoZona = 'todas';   // filtro de la galería; se conserva mientras la app esté abierta
+  // Reclasificar una foto guardada (las anteriores a 2026-12-14 no tienen zona)
+  function photoEdit(f){
+    const v={ pose:f.pose||'frente', zona:f.zona||null, fecha:f.fecha };
+    const chips=(arr,key,cur)=>arr.map(([k,l])=>`<button class="chip ${k===cur?'on':''}" data-${key}="${k}">${l}</button>`).join('');
+    const n=el('div',null,`<img class="pv-big" src="${f.url||''}" alt="">
+      <div class="chips" id="z">${chips(Logic.PHOTO_ZONES,'z',v.zona)}</div><div class="chips" id="p">${chips(Logic.PHOTO_POSES.map(p=>[p,p]),'p',v.pose)}</div>
+      ${field('Fecha',`<input id="d" type="date" value="${v.fecha}" max="${Logic.todayISO()}">`)}
+      ${v.zona?'':'<p class="help">Esta foto aún no tiene zona.</p>'}<button class="btn btn-primary wide" id="ok">Guardar</button>`);
+    const sel=(id,key)=>n.querySelectorAll(`#${id} .chip`).forEach(b=>b.onclick=()=>{ v[key]=b.dataset[id]; n.querySelectorAll(`#${id} .chip`).forEach(x=>x.classList.toggle('on',x===b)); });
+    sel('z','zona'); sel('p','pose');
+    n.querySelector('#d').onchange=e=>{ if(e.target.value) v.fecha=e.target.value; };
+    const s=sheet('Foto del '+fmtDate(f.fecha),n);
+    n.querySelector('#ok').onclick=()=>{ s.close(); if(v.pose!==f.pose||v.zona!==(f.zona||null)||v.fecha!==f.fecha) App.updatePhoto(f.id,{ pose:v.pose, zona:v.zona, fecha:v.fecha }); };
+  }
+
   // Subida de varias fotos: fecha desde el EXIF (o la del archivo) y pose sugerida por orden de captura.
   // Todo se calcula en el teléfono; antes de guardar se puede corregir cada foto con un toque.
   async function photoReview(files){
     const items=await Promise.all(files.map(async f=>{ let ts=null; try{ ts=Logic.exifDate(await f.slice(0,262144).arrayBuffer()); }catch{}
       return { f, ts: ts ?? (f.lastModified || Date.now()), url:URL.createObjectURL(f) }; }));
-    const list=Logic.classifyPhotos(items).map(c=>({ ...items[c.i], fecha:c.fecha, pose:c.pose }));
-    const n=el('div',null,`<p class="help">${list.length>1?'Ordenadas por hora de captura. ':''}Toca otra pose o cambia la fecha si algo no calza.</p><div class="pv-list"></div><button class="btn btn-primary wide" id="ok"></button>`);
+    const c=App.cache, list=Logic.classifyPhotos(items).map(x=>({ ...items[x.i], fecha:x.fecha, pose:x.pose,
+      zona:Logic.dayZone(c.sets||[],c.exercises||[],x.fecha) || (fotoZona!=='todas'?fotoZona:'superior') }));
+    const n=el('div',null,`<p class="help">${list.length>1?'Ordenadas por hora de captura. ':''}La zona se sugiere según lo que entrenaste ese día. Toca para corregir.</p>
+      ${list.length>1?`<div class="chips pv-all"><span>Todas:</span>${Logic.PHOTO_ZONES.map(([k,l])=>`<button class="chip" data-z="${k}">${l}</button>`).join('')}</div>`:''}
+      <div class="pv-list"></div><button class="btn btn-primary wide" id="ok"></button>`);
+    n.querySelectorAll('.pv-all .chip').forEach(b=>b.onclick=()=>{ list.forEach(it=>it.zona=b.dataset.z); paint(); });
     const box=n.querySelector('.pv-list'), ok=n.querySelector('#ok');
     const paint=()=>{ box.innerHTML='';
-      list.forEach((it,k)=>{ const row=el('div','pv-item',`<img src="${it.url}" alt=""><div class="chips">${Logic.PHOTO_POSES.map(p=>`<button class="chip ${p===it.pose?'on':''}" data-p="${p}">${p}</button>`).join('')}</div><input type="date" value="${it.fecha}" max="${Logic.todayISO()}" aria-label="Fecha"><button class="icon-btn" aria-label="Quitar">✕</button>`);
-        row.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ it.pose=b.dataset.p; row.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b)); });
+      list.forEach((it,k)=>{ const row=el('div','pv-item',`<img src="${it.url}" alt=""><div class="chips pv-poses">${Logic.PHOTO_POSES.map(p=>`<button class="chip ${p===it.pose?'on':''}" data-p="${p}">${p}</button>`).join('')}</div><div class="chips pv-zonas">${Logic.PHOTO_ZONES.map(([k])=>`<button class="chip ${k===it.zona?'on':''}" data-z="${k}">${ZONA_CORTA[k]}</button>`).join('')}</div><input type="date" value="${it.fecha}" max="${Logic.todayISO()}" aria-label="Fecha"><button class="icon-btn" aria-label="Quitar">✕</button>`);
+        row.querySelectorAll('.pv-poses .chip').forEach(b=>b.onclick=()=>{ it.pose=b.dataset.p; row.querySelectorAll('.pv-poses .chip').forEach(x=>x.classList.toggle('on',x===b)); });
+        row.querySelectorAll('.pv-zonas .chip').forEach(b=>b.onclick=()=>{ it.zona=b.dataset.z; row.querySelectorAll('.pv-zonas .chip').forEach(x=>x.classList.toggle('on',x===b)); });
         row.querySelector('input').onchange=e=>{ if(e.target.value) it.fecha=e.target.value; };
         row.querySelector('.icon-btn').onclick=()=>{ URL.revokeObjectURL(it.url); list.splice(k,1); paint(); };
         box.appendChild(row); });
@@ -44,7 +66,7 @@
     const titulo=()=>list.length>1?`Revisar ${list.length} fotos`:'Revisar foto';
     paint();
     const s=sheet(titulo(),n,{ onClose:()=>list.forEach(it=>URL.revokeObjectURL(it.url)) });
-    ok.onclick=()=>{ const sel=list.map(({ f, pose, fecha })=>({ f, pose, fecha })); s.close(); App.addPhotos(sel); };
+    ok.onclick=()=>{ const sel=list.map(({ f, pose, fecha, zona })=>({ f, pose, fecha, zona })); s.close(); App.addPhotos(sel); };
   }
 
   Views.cuerpo = () => {
@@ -86,18 +108,27 @@
       const draw=()=>{ const d=Logic.measureSeries(c.measurements,mc.querySelector('#m-p').value), k=UI.chartColors(); UI.chart(mc.querySelector('#c-m'),{ type:'line', data:{ labels:d.map(i=>UI.shortDate(i[0])), datasets:[{ data:d.map(i=>i[1]), borderColor:k.line, tension:.3, pointRadius:3 }] }, options:UI.baseOpts(k) }); };
       mc.querySelector('#m-p').onchange=draw; setTimeout(draw,30); }
 
-    // Fotos
+    // Fotos (tren superior y pierna se filtran y comparan por separado)
     const ph=el('section','card'), photos=c.photos;
-    ph.innerHTML=`<div class="card-hd"><h3>📸 Fotos</h3>${photos.length>1?'<button class="btn-link" id="cmp">Comparar</button>':''}</div>
+    ph.innerHTML=`<div class="card-hd"><h3>📸 Fotos</h3><button class="btn-link hidden" id="cmp">Comparar</button></div>
       <div class="row-btns"><label class="btn btn-ghost">🖼️ Subir fotos<input type="file" id="ph-g" accept="image/*" multiple hidden></label><label class="btn btn-ghost">📷 Cámara<input type="file" id="ph-c" accept="image/*" capture="environment" hidden></label></div>
-      <p class="help">Elige varias de una vez: la fecha sale de cada foto y la pose se sugiere por orden (frente, lado, espalda).</p>
+      <p class="help">Elige varias de una vez: la fecha sale de cada foto, la pose se sugiere por orden (frente, lado, espalda) y la zona según lo que entrenaste ese día.</p>
+      ${photos.length?`<div class="chips" id="ph-f">${[['todas','Todas'],...Logic.PHOTO_ZONES].map(([k,l])=>`<button class="chip" data-z="${k}">${l}</button>`).join('')}</div>`:''}
       <div class="photo-grid">${photos.length?'':'<p class="help">Privadas: solo tú puedes verlas.</p>'}</div>`;
-    const grid=ph.querySelector('.photo-grid');
-    photos.slice().reverse().slice(0,12).forEach(f=>{ const cell=el('div','photo-cell',`<img src="${f.url||''}" alt="" loading="lazy"><span>${fmtDate(f.fecha)}</span><button aria-label="Eliminar">✕</button>`);
-      cell.querySelector('button').onclick=()=>ask('¿Eliminar foto?','No se puede deshacer.','Eliminar',()=>App.deletePhoto(f.id,f.path)); grid.appendChild(cell); });
+    const grid=ph.querySelector('.photo-grid'), cmp=ph.querySelector('#cmp');
+    const paintGrid=()=>{ const list=photos.filter(f=>fotoZona==='todas'||f.zona===fotoZona);
+      ph.querySelectorAll('#ph-f .chip').forEach(b=>b.classList.toggle('on',b.dataset.z===fotoZona));
+      grid.innerHTML=list.length||!photos.length?'':'<p class="help">Aún no hay fotos con esta zona. Toca una foto en «Todas» para clasificarla.</p>';
+      list.slice().reverse().slice(0,12).forEach(f=>{ const cell=el('div','photo-cell',`<img src="${f.url||''}" alt="Foto del ${fmtDate(f.fecha)}" loading="lazy"><span>${fmtDate(f.fecha)}${f.zona?' · '+ZONA_CORTA[f.zona]:''}</span><button aria-label="Eliminar">✕</button>`);
+        cell.querySelector('img').onclick=()=>photoEdit(f);
+        cell.querySelector('button').onclick=()=>ask('¿Eliminar foto?','No se puede deshacer.','Eliminar',()=>App.deletePhoto(f.id,f.path)); grid.appendChild(cell); });
+      // Compara la foto más reciente con la más antigua de la misma zona y pose
+      const ult=list[list.length-1], pri=ult&&(list.find(f=>f.pose===ult.pose)||list[0]);
+      cmp.classList.toggle('hidden',!ult||pri===ult); cmp.onclick=()=>compareSheet(pri,ult); };
+    ph.querySelectorAll('#ph-f .chip').forEach(b=>b.onclick=()=>{ fotoZona=b.dataset.z; paintGrid(); });
+    paintGrid();
     const pick=e=>{ const fs=[...e.target.files]; e.target.value=''; if(fs.length) photoReview(fs); };
     ph.querySelector('#ph-g').onchange=pick; ph.querySelector('#ph-c').onchange=pick;
-    ph.querySelector('#cmp')?.addEventListener('click',()=>compareSheet(photos[0],photos[photos.length-1]));
     w.appendChild(ph);
 
     // Historial editable
