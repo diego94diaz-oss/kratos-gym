@@ -55,7 +55,7 @@ PWA personal de entrenamiento, nutrición y recuperación, pensada para el celul
 
 ## Reglas críticas
 
-1. **Service worker:** al cambiar el shell, cambiar `CACHE` en `sw.js`. Hoy es `kratos-gym-fotos-20261104`. Todo archivo nuevo necesario sin conexión debe ir en `ASSETS`; las librerías de CDN van con versión fija en `index.html` y en `LIBS`.
+1. **Service worker:** al cambiar el shell, cambiar `CACHE` en `sw.js`. Hoy es `kratos-gym-fotos-multi-20261214`. Todo archivo nuevo necesario sin conexión debe ir en `ASSETS`; las librerías de CDN van con versión fija en `index.html` y en `LIBS`.
 2. **Offline:** registrar en el gimnasio sin señal es un caso de uso real. La cola cubre `sets`, `weight`, `measure`, `food`, `medicion` y `cardio`; un `kind` nuevo debe agregarse en `Offline.flush`. La sesión en curso vive en `kratos-draft` y se guarda en cada cambio. No cambiar el formato de las colas sin migrar lo pendiente en cada dispositivo.
 3. **Supabase compartido:** un cambio de esquema, RLS o auth afecta a varias apps (`../CLAUDE.md` §12, §14 y §15). Nunca migraciones destructivas sin backup.
 4. **Contrato con Mi Día:** lee `workout_sets` y `exercises` (`dia`, `activo`, `orden`) y porta `Logic.nextDay()` y el 1RM de Epley. `rutina` y `dia` son texto libre: cualquier nombre de rutina, y `Libre` para sesiones que no mueven la rotación. Antes de cambiar esas columnas o esa lógica, revisar `../Mis Apps/DATA-SOURCES.md` (Fuente 3).
@@ -77,6 +77,8 @@ PWA personal de entrenamiento, nutrición y recuperación, pensada para el celul
 
 ## Fotos de progreso (2026-11-04)
 
-Antes de subir, `DB.uploadPhoto` reduce la foto con `comprimirFoto()` (máx. 1600 px, JPEG 0.82, sin metadatos). No quitar ese paso: las fotos de cámara pesan 4–8 MB y el Storage gratis de Supabase (1 GB) es compartido con todo el ecosistema. Originales anteriores respaldados en `C:\Users\PC\Pictures\Progreso Entrenamiento (originales)`.
+Antes de subir, `DB.uploadPhoto` reduce la foto con `comprimirFoto()` (máx. 1600 px, JPEG 0.82, sin metadatos).
 
-- **2026-11-07 — Ícono nuevo:** Naranja, pesa rusa, con una misma línea visual que el resto del ecosistema y color propio (ver `Desktop\Claude\iconos\README.md`). Se regenera con `python iconos/generar_iconos.py` desde la raíz; no editar los PNG a mano. Caché del SW: `kratos-gym-iconos-20261107`.
+**Subida múltiple (2026-12-14):** en Cuerpo → Fotos, «Subir fotos» acepta varias a la vez. Antes de comprimir se lee la fecha de captura del EXIF (`Logic.exifDate`; si no hay, la fecha del archivo) y `Logic.classifyPhotos` sugiere la pose por orden de captura dentro de cada día (frente → lado → espalda). Una hoja de revisión deja corregir pose y fecha antes de `App.addPhotos`, que sube una a una. Todo ocurre en el teléfono: **las fotos no van a Gemini** (decisión de Diego por privacidad). No quitar ese paso: las fotos de cámara pesan 4–8 MB y el Storage gratis de Supabase (1 GB) es compartido con todo el ecosistema. Originales anteriores respaldados en `C:\Users\PC\Pictures\Progreso Entrenamiento (originales)`.
+
+- **2026-11-07 — Ícono nuevo:** Naranja, pesa rusa, con una misma línea visual que el resto del ecosistema y color propio (ver `Desktop\Claude\iconos\README.md`). Se regenera con `python iconos/generar_iconos.py` desde la raíz; no editar los PNG a mano.

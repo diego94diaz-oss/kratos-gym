@@ -3,7 +3,7 @@
 > Estado, decisiones y pendientes de esta app. Las reglas están en [CLAUDE.md](CLAUDE.md); lo que cruza proyectos, en `../memory.md`.
 > ⚠️ **Repo público:** aquí no van secretos, datos de salud ni datos personales. Lo clínico vive en `../Salud/`.
 
-**Última actualización:** 2026-10-31
+**Última actualización:** 2026-12-14
 
 ---
 
@@ -40,3 +40,4 @@
   **Falta (Diego):** abrir la app nueva, iniciar sesión, reinstalarla y volver a activar los recordatorios (la suscripción
   push queda atada a la dirección donde se activó).
 - **2026-12-08:** las filas `origen = 'wearable'` de `salud_mediciones` ya existen (Worker `mi-salud-fitbit` de Mi Salud: pasos, sueño y FC en reposo de la Fitbit Air, cada 1 h (desde 2026-12-12)). Esta app las lee igual que las manuales y nunca las edita.
+- **2026-12-14 — Subida múltiple de fotos de progreso con autoclasificación:** se eligen varias de una vez; fecha desde el EXIF y pose sugerida por hora de captura (frente → lado → espalda), con revisión antes de guardar. Se descartó clasificar con Gemini para no mandar fotos del cuerpo a Google (capa gratuita). Probado con fotos sintéticas a 375 px y 2 pruebas nuevas (23 en total); **falta probar la subida real con la cuenta en el teléfono.** SW `kratos-gym-fotos-multi-20261214`.

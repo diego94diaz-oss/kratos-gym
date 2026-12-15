@@ -284,6 +284,13 @@ const App = (() => {
     addMeasure:m => m.medida==='cintura' ? saveMedicion({ fecha:m.fecha, tipo:'cintura', valor:m.valor_cm }, 'Cintura guardada en Mi Salud')
       : (async()=>{ const ok=await tryWrite('measure',()=>DB.addMeasurement({...m}),{...m},()=>cache.legacyMeasures.push({...m})); if(ok){ await reload('legacyMeasures')(); derive(); UI.toast('Medida guardada'); } render(); })(),
     addPhoto:(f,p,d) => act(()=>DB.uploadPhoto(f,p,d), reload('photos'), 'Foto guardada'),
+    // Varias fotos: una a la vez (cada una se comprime en el teléfono); si alguna falla, las demás siguen.
+    addPhotos:list => act(async()=>{ let fallas=0;
+      for (const [k,p] of list.entries()) { if (list.length>1) UI.toast(`Subiendo foto ${k+1} de ${list.length}…`);
+        try { await DB.uploadPhoto(p.f,p.pose,p.fecha); } catch(e) { if (Offline.isOfflineError(e)) throw e; fallas++; console.warn('Foto no subida', e); } }
+      await reload('photos')();
+      if (fallas) throw new Error(`${fallas} de ${list.length} fotos no se subieron`);
+    }, null, list.length===1?'Foto guardada':`${list.length} fotos guardadas`),
     deletePhoto:(id,path) => act(()=>DB.deletePhoto(id,path), reload('photos')),
     // Las horas van a Mi Salud y sin tocar lo que subió el smartband; la calidad y el ánimo quedan aquí.
     saveCheckin:({ fecha, horas, calidad, animo, estres, energia }) => act(async()=>{

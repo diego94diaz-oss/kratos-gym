@@ -129,3 +129,30 @@ test('un peso antiguo no arrastra la tendencia', () => {
   const r = L.weightTrendSeries([{ fecha: '2026-01-01', peso_kg: 60 }, { fecha: '2026-06-01', peso_kg: 75 }]);
   assert.equal(r[1].v, 75);
 });
+
+// JPEG mínimo con EXIF: SOI + APP1 (TIFF big o little endian) con DateTimeOriginal en el sub-IFD
+function jpegConExif(fecha, le = false) {
+  const tiff = [], w16 = n => le ? tiff.push(n & 255, n >> 8) : tiff.push(n >> 8, n & 255),
+    w32 = n => le ? tiff.push(n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24) : tiff.push(n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255);
+  tiff.push(...(le ? [0x49, 0x49] : [0x4D, 0x4D])); w16(42); w32(8);
+  w16(1); w16(0x8769); w16(4); w32(1); w32(26); w32(0);           // IFD0 → puntero al sub-IFD (offset 26)
+  w16(1); w16(0x9003); w16(2); w32(20); w32(44); w32(0);          // sub-IFD → texto en offset 44
+  for (const ch of fecha + '\0') tiff.push(ch.charCodeAt(0));
+  const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff], len = app1.length + 2;
+  return new Uint8Array([0xFF, 0xD8, 0xFF, 0xE1, len >> 8, len & 255, ...app1, 0xFF, 0xD9]);
+}
+test('fecha de captura desde EXIF', () => {
+  const d = new Date(L.exifDate(jpegConExif('2026:12:14 07:31:05')));
+  assert.equal(L.dateISO(d), '2026-12-14');
+  assert.equal(d.getHours(), 7);
+  assert.equal(L.dateISO(new Date(L.exifDate(jpegConExif('2026:12:13 22:10:00', true)))), '2026-12-13');
+  assert.equal(L.exifDate(new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9])), null);
+  assert.equal(L.exifDate(new Uint8Array([0x89, 0x50, 0x4E, 0x47])), null);
+  assert.equal(L.exifDate(jpegConExif('0000:00:00 00:00:00')), null);
+});
+test('pose sugerida por orden de captura dentro de cada día', () => {
+  const t = (d, h, m) => new Date(2026, 11, d, h, m).getTime();
+  const r = L.classifyPhotos([{ ts:t(14, 7, 2) }, { ts:t(14, 7, 0) }, { ts:t(10, 8, 0) }, { ts:t(14, 7, 1) }]);
+  assert.deepEqual(r.map(x => [x.i, x.fecha, x.pose]), [
+    [2, '2026-12-10', 'frente'], [1, '2026-12-14', 'frente'], [3, '2026-12-14', 'lado'], [0, '2026-12-14', 'espalda']]);
+});

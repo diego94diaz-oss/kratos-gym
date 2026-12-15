@@ -25,6 +25,28 @@
     n.querySelector('.cmp-b').style.clipPath='inset(0 0 0 50%)'; sheet('Comparar fotos',n);
   }
 
+  // Subida de varias fotos: fecha desde el EXIF (o la del archivo) y pose sugerida por orden de captura.
+  // Todo se calcula en el teléfono; antes de guardar se puede corregir cada foto con un toque.
+  async function photoReview(files){
+    const items=await Promise.all(files.map(async f=>{ let ts=null; try{ ts=Logic.exifDate(await f.slice(0,262144).arrayBuffer()); }catch{}
+      return { f, ts: ts ?? (f.lastModified || Date.now()), url:URL.createObjectURL(f) }; }));
+    const list=Logic.classifyPhotos(items).map(c=>({ ...items[c.i], fecha:c.fecha, pose:c.pose }));
+    const n=el('div',null,`<p class="help">${list.length>1?'Ordenadas por hora de captura. ':''}Toca otra pose o cambia la fecha si algo no calza.</p><div class="pv-list"></div><button class="btn btn-primary wide" id="ok"></button>`);
+    const box=n.querySelector('.pv-list'), ok=n.querySelector('#ok');
+    const paint=()=>{ box.innerHTML='';
+      list.forEach((it,k)=>{ const row=el('div','pv-item',`<img src="${it.url}" alt=""><div class="chips">${Logic.PHOTO_POSES.map(p=>`<button class="chip ${p===it.pose?'on':''}" data-p="${p}">${p}</button>`).join('')}</div><input type="date" value="${it.fecha}" max="${Logic.todayISO()}" aria-label="Fecha"><button class="icon-btn" aria-label="Quitar">✕</button>`);
+        row.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ it.pose=b.dataset.p; row.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b)); });
+        row.querySelector('input').onchange=e=>{ if(e.target.value) it.fecha=e.target.value; };
+        row.querySelector('.icon-btn').onclick=()=>{ URL.revokeObjectURL(it.url); list.splice(k,1); paint(); };
+        box.appendChild(row); });
+      ok.textContent=list.length===1?'Guardar foto':`Guardar ${list.length} fotos`; ok.disabled=!list.length;
+      const h=n.closest('.sheet')?.querySelector('h3'); if(h) h.textContent=titulo(); };
+    const titulo=()=>list.length>1?`Revisar ${list.length} fotos`:'Revisar foto';
+    paint();
+    const s=sheet(titulo(),n,{ onClose:()=>list.forEach(it=>URL.revokeObjectURL(it.url)) });
+    ok.onclick=()=>{ const sel=list.map(({ f, pose, fecha })=>({ f, pose, fecha })); s.close(); App.addPhotos(sel); };
+  }
+
   Views.cuerpo = () => {
     const c=App.cache, x=App.ctx(), p=x.profile, w=el('div'), peso=x.lastWeight, cm=p.estatura_cm;
     w.appendChild(el('header','page-hd',`<h1>Cuerpo</h1><small>${p.edad?`${p.edad} años · `:''}${cm?`${num(cm)} cm`:'completa tu estatura en Ajustes'}${c.salud?.ok?' · conectado a Mi Salud':''}</small>`));
@@ -67,13 +89,13 @@
     // Fotos
     const ph=el('section','card'), photos=c.photos;
     ph.innerHTML=`<div class="card-hd"><h3>📸 Fotos</h3>${photos.length>1?'<button class="btn-link" id="cmp">Comparar</button>':''}</div>
-      <div class="grid2"><select id="ph-p" aria-label="Pose"><option value="frente">Frente</option><option value="lado">Lado</option><option value="espalda">Espalda</option></select><input type="date" id="ph-d" value="${Logic.todayISO()}" aria-label="Fecha"></div>
-      <div class="row-btns"><label class="btn btn-ghost">Galería<input type="file" id="ph-g" accept="image/*" hidden></label><label class="btn btn-ghost">Cámara<input type="file" id="ph-c" accept="image/*" capture="environment" hidden></label></div>
+      <div class="row-btns"><label class="btn btn-ghost">🖼️ Subir fotos<input type="file" id="ph-g" accept="image/*" multiple hidden></label><label class="btn btn-ghost">📷 Cámara<input type="file" id="ph-c" accept="image/*" capture="environment" hidden></label></div>
+      <p class="help">Elige varias de una vez: la fecha sale de cada foto y la pose se sugiere por orden (frente, lado, espalda).</p>
       <div class="photo-grid">${photos.length?'':'<p class="help">Privadas: solo tú puedes verlas.</p>'}</div>`;
     const grid=ph.querySelector('.photo-grid');
     photos.slice().reverse().slice(0,12).forEach(f=>{ const cell=el('div','photo-cell',`<img src="${f.url||''}" alt="" loading="lazy"><span>${fmtDate(f.fecha)}</span><button aria-label="Eliminar">✕</button>`);
       cell.querySelector('button').onclick=()=>ask('¿Eliminar foto?','No se puede deshacer.','Eliminar',()=>App.deletePhoto(f.id,f.path)); grid.appendChild(cell); });
-    const pick=e=>{ const f=e.target.files[0]; if(f) App.addPhoto(f,ph.querySelector('#ph-p').value,ph.querySelector('#ph-d').value); e.target.value=''; };
+    const pick=e=>{ const fs=[...e.target.files]; e.target.value=''; if(fs.length) photoReview(fs); };
     ph.querySelector('#ph-g').onchange=pick; ph.querySelector('#ph-c').onchange=pick;
     ph.querySelector('#cmp')?.addEventListener('click',()=>compareSheet(photos[0],photos[photos.length-1]));
     w.appendChild(ph);

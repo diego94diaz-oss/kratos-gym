@@ -602,6 +602,42 @@ const Logic = (() => {
     ];
   }
 
+  // ---- Fotos de progreso: fecha de captura y pose sugerida (todo en el dispositivo) ----
+  const PHOTO_POSES = ['frente','lado','espalda'];
+  // Lee DateTimeOriginal (o DateTime) del bloque EXIF de un JPEG. Recibe un ArrayBuffer o Uint8Array
+  // con el inicio del archivo y devuelve la hora local en ms, o null si no la encuentra.
+  function exifDate(buf) {
+    try {
+      const v = ArrayBuffer.isView(buf) ? new DataView(buf.buffer, buf.byteOffset, buf.byteLength) : new DataView(buf);
+      if (v.getUint16(0) !== 0xFFD8) return null;
+      for (let p = 2; p + 10 <= v.byteLength; ) {
+        const mk = v.getUint16(p);
+        if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) return null;
+        if (mk === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) return tiffDate(v, p + 10);
+        p += 2 + v.getUint16(p + 2);
+      }
+    } catch { /* archivo truncado o EXIF dañado */ }
+    return null;
+  }
+  function tiffDate(v, t) {
+    const le = v.getUint16(t) === 0x4949, u16 = o => v.getUint16(t + o, le), u32 = o => v.getUint32(t + o, le);
+    const ifd = off => { const out = {}; for (let i = 0, n = u16(off); i < n; i++) { const e = off + 2 + i * 12; out[u16(e)] = { type:u16(e + 2), count:u32(e + 4), at:e + 8 }; } return out; };
+    const str = x => { if (!x || x.type !== 2) return null; const off = x.count > 4 ? u32(x.at) : x.at; let s = ''; for (let i = 0; i < x.count - 1; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
+    const ifd0 = ifd(u32(4)), sub = ifd0[0x8769] ? ifd(u32(ifd0[0x8769].at)) : {};
+    const m = (str(sub[0x9003]) || str(sub[0x9004]) || str(ifd0[0x0132]) || '').match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+    if (!m || +m[1] < 1990) return null;
+    return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+  }
+  // items: [{ ts }] con la hora de captura en ms. Ordena por hora y, dentro de cada día, sugiere
+  // frente → lado → espalda (el orden habitual al sacarlas). Devuelve [{ i, fecha, pose }], i = índice original.
+  function classifyPhotos(items) {
+    const n = {};
+    return items.map((it, i) => ({ i, ts:it.ts })).sort((a, b) => a.ts - b.ts).map(({ i, ts }) => {
+      const fecha = dateISO(new Date(ts)); n[fecha] = (n[fecha] ?? -1) + 1;
+      return { i, fecha, pose:PHOTO_POSES[n[fecha] % 3] };
+    });
+  }
+
   return { dateISO, todayISO, addDays, daysBetween, isoDaysAgo, FREE, routinesOf, nextDay, lastSessionOf, recommend, prsByExercise, newPRs,
            volumeByDate, weeklyAvg, weeklyTrend, bodyAdvice, recentWeights,
            MEASURE_DEFS, latestMeasures, measureSeries, composition, bestBodyFat, projectWeight,
@@ -612,6 +648,6 @@ const Logic = (() => {
            saludValue, saludLatest, nextHealthEvent, mergeWeights, mergeMeasures,
            sessionsList, MUSCLES, groupOf, muscleWeek, plates, warmups, weightTrendSeries,
            habitStreak, readiness, goalCurrentValue, goalProgress,
-           maxHR, hrZones, zoneOf, buildAchievements };
+           maxHR, hrZones, zoneOf, buildAchievements, PHOTO_POSES, exifDate, classifyPhotos };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
